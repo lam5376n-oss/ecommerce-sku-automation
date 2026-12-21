@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>商品上下架生成器</title>
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--line:#e3e6ee;--pri:#2f6fed;--txt:#1f2430;--muted:#7a8298;--ok:#1a7f4b;--warn:#b3541e;--err:#c62828}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 "Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 12px;font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .field{border:1px dashed var(--line);border-radius:10px;padding:12px 14px;background:#fafbff}
+  .field.filled{border-style:solid;border-color:#bcd0ff;background:#f2f6ff}
+  .field label{display:block;font-weight:600;margin-bottom:4px}
+  .field .hint{color:var(--muted);font-size:12px;margin-bottom:8px}
+  .field .name{font-size:12px;color:var(--ok);word-break:break-all;min-height:18px}
+  input[type=file]{width:100%;font-size:12px}
+  button{background:var(--pri);color:#fff;border:0;border-radius:9px;padding:10px 20px;font-size:15px;cursor:pointer}
+  button:disabled{background:#9fb4e0;cursor:not-allowed}
+  button.ghost{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+  .status{margin-top:12px;color:var(--muted);min-height:22px}
+  .status.err{color:var(--err)} .status.ok{color:var(--ok)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .stat{background:#f8faff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font-size:22px;line-height:1.2}
+  .stat span{color:var(--muted);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+  th{background:#f2f6ff;font-weight:600}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  details{margin-top:8px;color:var(--muted)}
+  details summary{cursor:pointer}
+  .warn{background:#fff4f2;border:1px solid #f3c0b5;border-radius:10px;padding:12px 14px;margin:14px 0;color:#8a2b12}
+  .warn b{display:block;margin-bottom:6px}
+  .tag{display:inline-block;background:#eef3ff;color:#3157a8;border-radius:6px;padding:0 6px;font-size:11px;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>商品上下架生成器 <span class="tag">本地运行 · 不上传</span></h1>
+  <div class="sub">选好文件 → 点「生成」→ 下载 `解禁&禁售` 表。数据只在本机浏览器里算，不联网。</div>
+
+  <div class="card">
+    <h2>1. 选择文件</h2>
+    <div class="grid">
+      <div class="field" id="fMaster">
+        <label>母表（必选）</label>
+        <div class="hint">如 1203上下架表.xlsx，需有 商品ID、上下架备注 两列</div>
+        <input type="file" id="master" accept=".xlsx,.xls">
+        <div class="name" id="masterName"></div>
+      </div>
+      <div class="field" id="fDay">
+        <label>当日尺码明细（必选）</label>
+        <div class="hint">可一次多选：a/b/c/d.xlsx 一起选（按表头自动合并）；sheet 名自动识别</div>
+        <input type="file" id="day" accept=".xlsx,.xls" multiple>
+        <div class="name" id="dayName"></div>
+        <select id="daySheet" style="margin-top:8px;display:none;width:100%"></select>
+      </div>
+      <div class="field" id="fDabo">
+        <label>达播锁零名单（可选）</label>
+        <div class="hint">第一列是 13 位货号，如 B5RG5J1DDT1DZ6</div>
+        <input type="file" id="dabo" accept=".xlsx,.xls">
+        <div class="name" id="daboName"></div>
+      </div>
+      <div class="field" id="fRes">
+        <label>平台回传结果表（可选）</label>
+        <div class="hint">商品 SKU 上下架.xls（数据 / 处理结果 / 详细信息）</div>
+        <input type="file" id="res" accept=".xlsx,.xls">
+        <div class="name" id="resName"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="run" disabled>生成</button>
+      <button id="dl" class="ghost" disabled>下载结果</button>
+      <span class="status" id="status"></span>
+    </div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none">
+    <h2>2. 结果</h2>
+    <div class="stats" id="stats"></div>
+    <div class="warn" id="warnBox" style="display:none">
+      <b>&#9888; 下架清单里有「活动价=0」的行，请人工确认后再下架</b>
+      <div id="warnList"></div>
+    </div>
+    <details><summary>解禁上架预览（前 10 行）</summary><div id="prevUp"></div></details>
+    <details><summary>禁售下架预览（前 10 行）</summary><div id="prevDn"></div></details>
+    <details id="prevDetailBox" style="display:none"><summary>上架失败明细预览</summary><div id="prevDetail"></div></details>
+    <details id="prevPivotBox" style="display:none"><summary>数透</summary><div id="prevPivot"></div></details>
+  </div>
+
+  <div class="card">
+    <h2>使用说明 / 常见问题</h2>
+    <details open><summary>怎么用</summary>
+      <p>① 选母表 ② 选当日明细 ③（有就选）达播名单、平台结果表 → 点「生成」→ 看统计对不对 → 点「下载结果」。</p>
+      <p>推荐 Chrome / Edge。整页可以断网使用，文件不会上传到任何服务器。</p>
+    </details>
+    <details><summary>1. 打开页面空白 / 按钮点不动</summary>
+      <p>用 Chrome / Edge，不要用 IE 或某些内嵌浏览器；确认 index.html、core.js、xlsx.full.min.js 在同一个文件夹。
+      还是不行：在该文件夹开 PowerShell，输入 start chrome index.html。</p>
+    </details>
+    <details><summary>2. 提示「当日表缺少列 xxx」</summary>
+      <p>选错文件或选错 sheet。提示里会列出「实际表头」，发我加兼容。多 sheet 时用下拉框手动选（默认选行数最多的）。</p>
+    </details>
+    <details><summary>3. 生成很慢（30 秒以上）</summary>
+      <p>6 万行 × 65 列，本地算 20~60 秒属正常，期间页面会卡住（浏览器单线程）。别连点「生成」。</p>
+    </details>
+    <details><summary>4. .xls 读不了 / 打开报错</summary>
+      <p>平台导出的「商品 SKU 上下架.xls」是老格式（OLE2/BIFF8），本工具用 SheetJS 读，多数能读。
+      万一报错：用 WPS 打开 → 另存为 .xlsx，再选 xlsx 版本。结果表没表头也能读（按第 1/2/3 列）。</p>
+    </details>
+    <details><summary>5. 下载没反应 / 被拦截</summary>
+      <p>浏览器地址栏右侧若出现「已阻止下载」，点允许。文件名里有 &amp;，Windows 正常；个别系统会乱码，可手动改名。</p>
+    </details>
+    <details><summary>6. 商品ID 变成 6.92E+18 或末尾变 000</summary>
+      <p>Excel 把 19 位数字当数字存了（超过 15 位精度就丢）。这是源头问题，本工具改不了。
+      导出时把「商品ID」列设为文本格式再导，或导出 CSV 用文本打开。</p>
+    </details>
+    <details><summary>7. 可售库存是空的</summary>
+      <p>空白按「没有数值」处理：既不触发下架（≤0 不成立）也不触发上架（&gt;0 不成立）。
+      如果要「空白=0=下架」，告诉我改一行。</p>
+    </details>
+    <details><summary>8. 达播锁零名单格式</summary>
+      <p>优先找 货号 / 款号 / SKU / 款色编码sku 列，找不到就用第一列。13 位货号忽略大小写和空格，同款下所有尺码都命中。
+      名单里如果混的是 SKU-xxx 而不是 13 位货号，不会命中。</p>
+    </details>
+    <details><summary>9. 数透不是 2 而是 13</summary>
+      <p>那是按 SKU 计数了。正确口径是按货号去重：一套货号下多个尺码失败只算 1 次。本工具已按货号去重。</p>
+    </details>
+    <details><summary>10. 手机上能不能用</summary>
+      <p>能打开同一个 index.html，但手机上选文件和 6 万行表格比较吃力，建议电脑用。</p>
+    </details>
+    <details><summary>11. 换电脑 / 发给别人</summary>
+      <p>整个文件夹（index.html、core.js、xlsx.full.min.js）拷过去即可，不装东西、不联网。</p>
+    </details>
+    <details><summary>12. 提示「SXJ is not defined」/ 页面顶部报红条</summary>
+      <p>说明 core.js 没加载成功（常见原因：只解压了 index.html 一个文件，或者换了目录丢了文件）。
+      两个办法：① 确认 index.html、core.js、xlsx.full.min.js 三个文件在同一文件夹；
+      ② 直接用「商品上下架生成器.html」——所有代码都打包在一个文件里，双击就能用，最省事。</p>
+    </details>
+    <details><summary>13. 活动价为零的提醒是什么</summary>
+      <p>下架清单（禁售下架）里如果出现「活动价 = 到手价 − 平台价 = 0」的行，页面会弹红色提醒，并在结果文件里多一张
+      「活动价为零预警」表。这种款通常是没真正进活动的“无效款”，下架前人工确认一下。</p>
+    </details>
+  </div>
+</div>
+
+<script src="./xlsx.full.min.js"></script>
+<script src="./core.js"></script>
+<script>
+(function () {
+  window.__bootError = '';
+  if (typeof XLSX === 'undefined') window.__bootError += 'xlsx.full.min.js ';
+  if (typeof window.SXJ === 'undefined') window.__bootError += 'core.js ';
+  if (window.__bootError) {
+    var d = document.createElement('div');
+    d.style.cssText = 'background:#fff4f2;border:1px solid #f3c0b5;color:#8a2b12;padding:12px 16px;margin:12px 20px;border-radius:10px;font-size:14px';
+    d.innerHTML = '⚠ 以下文件没有加载成功：<b>' + window.__bootError + '</b><br>请确认它们和 index.html 在同一个文件夹；' +
+      '如果打不开，直接用「商品上下架生成器.html」（把全部代码打包进一个文件，双击即可）。';
+    document.body.insertBefore(d, document.body.firstChild);
+  }
+})();
+</script>
+<script>
+(function () {
+  var els = {
+    master: document.getElementById('master'), day: document.getElementById('day'),
+    dabo: document.getElementById('dabo'), res: document.getElementById('res'),
+    masterName: document.getElementById('masterName'), dayName: document.getElementById('dayName'),
+    daboName: document.getElementById('daboName'), resName: document.getElementById('resName'),
+    run: document.getElementById('run'), dl: document.getElementById('dl'),
+    status: document.getElementById('status'), resultCard: document.getElementById('resultCard'),
+    stats: document.getElementById('stats'), prevUp: document.getElementById('prevUp'),
+    prevDn: document.getElementById('prevDn'), prevDetail: document.getElementById('prevDetail'),
+    prevPivot: document.getElementById('prevPivot'), prevDetailBox: document.getElementById('prevDetailBox'),
+    prevPivotBox: document.getElementById('prevPivotBox'), daySheet: document.getElementById('daySheet'),
+    warnBox: document.getElementById('warnBox'), warnList: document.getElementById('warnList')
+  };
+  var bufs = {}, names = {}, blobUrl = null, lastWb = null;
+
+  function setStatus(msg, cls) { els.status.textContent = msg || ''; els.status.className = 'status' + (cls ? ' ' + cls : ''); }
+  function readBuf(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsArrayBuffer(file); }); }
+
+  function bind(input, nameEl, fieldEl, key, after) {
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      names[key] = f ? f.name : '';
+      nameEl.textContent = f ? ('已选：' + f.name) : '';
+      fieldEl.classList.toggle('filled', !!f);
+      if (!f) { delete bufs[key]; refresh(); return; }
+      setStatus('读取 ' + f.name + ' ...');
+      readBuf(f).then(function (b) { bufs[key] = b; setStatus(''); refresh(); if (after) after(b); })
+        .catch(function (e) { setStatus('读取失败：' + e.message, 'err'); });
+    });
+  }
+
+  function refresh() {
+    els.run.disabled = !(bufs.master && bufs.day && bufs.day.length);
+  }
+
+  bind(els.master, els.masterName, document.getElementById('fMaster'), 'master');
+  els.day.addEventListener('change', function () {
+    var fs_ = Array.prototype.slice.call(els.day.files || []);
+    names.day = fs_.map(function (f) { return f.name; }).join(' + ');
+    els.dayName.textContent = fs_.length ? ('已选 ' + fs_.length + ' 个：' + names.day) : '';
+    document.getElementById('fDay').classList.toggle('filled', fs_.length > 0);
+    if (!fs_.length) { bufs.day = []; refresh(); return; }
+    setStatus('读取 ' + fs_.length + ' 个文件 ...');
+    Promise.all(fs_.map(readBuf)).then(function (arr) {
+      bufs.day = arr; setStatus(''); refresh();
+      try {
+        var wb = XLSX.read(new Uint8Array(arr[0]), { type: 'array' });
+        els.daySheet.innerHTML = '';
+        var best = wb.SheetNames[0], bestRows = -1;
+        wb.SheetNames.forEach(function (n) {
+          var ws = wb.Sheets[n], ref = ws && ws['!ref'];
+          var rows = ref ? XLSX.utils.decode_range(ref).e.r : 0;
+          if (rows > bestRows) { bestRows = rows; best = n; }
+          var o = document.createElement('option'); o.value = n; o.textContent = n + '（' + rows + ' 行）'; els.daySheet.appendChild(o);
+        });
+        els.daySheet.value = best;
+        els.daySheet.style.display = (wb.SheetNames.length > 1 && arr.length === 1) ? 'block' : 'none';
+      } catch (e) {}
+    }).catch(function (e) { setStatus('读取失败：' + e.message, 'err'); });
+  });
+
+  bind(els.dabo, els.daboName, document.getElementById('fDabo'), 'dabo');
+  bind(els.res, els.resName, document.getElementById('fRes'), 'res');
+
+  function table(head, rows) {
+    var h = '<table><tr>' + head.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>';
+    rows.forEach(function (r) { h += '<tr>' + r.map(function (x) { return '<td>' + (x == null ? '' : String(x)) + '</td>'; }).join('') + '</tr>'; });
+    return h + '</table>';
+  }
+
+  els.run.addEventListener('click', function () {
+    if (!(bufs.master && bufs.day)) return;
+    els.run.disabled = true; els.dl.disabled = true;
+    setStatus('计算中...6 万行大约需要 20~60 秒，请不要关闭页面');
+    setTimeout(function () {
+      try {
+        var t0 = Date.now();
+        var out = SXJ.processAll(XLSX, {
+          masterBuf: bufs.master, dayBufs: bufs.day,
+          daboBuf: bufs.dabo || null, resultBuf: bufs.res || null,
+          daySheet: els.daySheet.style.display !== 'none' ? els.daySheet.value : undefined
+        });
+        var wb = SXJ.buildWorkbook(XLSX, out, {
+          time: new Date().toLocaleString('zh-CN'),
+          masterName: names.master, dayName: names.day,
+          daboName: names.dabo || '', resultName: names.res || ''
+        });
+        lastWb = wb;
+        var arr = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        blobUrl = URL.createObjectURL(new Blob([arr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+
+        var s = out.stats;
+        var cards = [['解禁上架', s.up], ['禁售下架', s.dn], ['达播锁零·上架', s.lockUp], ['达播锁零·不动', s.lockKeep],
+                     ['当日表行数', s.dayRows], ['活动款行数', s.actRows]];
+        if (s.dayFiles > 1) cards.push(['合并文件数', s.dayFiles]);
+        if (out.detail) { cards.push(['上架成功', s.ok]); cards.push(['上架失败', s.fail]); }
+        els.stats.innerHTML = cards.map(function (c) { return '<div class="stat"><b>' + c[1] + '</b><span>' + c[0] + '</span></div>'; }).join('');
+        if (out.zeroPrice && out.zeroPrice.rows.length) {
+          els.warnBox.style.display = 'block';
+          els.warnList.innerHTML = '<p>共 ' + out.zeroPrice.rows.length + ' 行，已单独写进结果的「活动价为零预警」表。这些款活动价=0（到手价=平台价），下架前建议人工确认。</p>' +
+            table(['商品ID', 'P_SKU', '条码', '货号', '平台价', '到手价', '活动价', '已绑定档期'], out.zeroPrice.rows.slice(0, 20));
+        } else {
+          els.warnBox.style.display = 'none';
+        }
+        els.prevUp.innerHTML = table(['商品ID', 'P_SKU', '条码', '已绑定档期', '备注'], out.up.slice(0, 10));
+        els.prevDn.innerHTML = table(['商品ID', 'P_SKU', '条码', '已绑定档期', '备注'], out.dn.slice(0, 10));
+        if (out.detail) {
+          els.prevDetailBox.style.display = 'block';
+          els.prevDetail.innerHTML = table(out.detail[0], out.detail.slice(1, 11));
+        } else { els.prevDetailBox.style.display = 'none'; }
+        if (out.pivot) {
+          els.prevPivotBox.style.display = 'block';
+          els.prevPivot.innerHTML = table(out.pivot[0], out.pivot.slice(1));
+        } else { els.prevPivotBox.style.display = 'none'; }
+        els.resultCard.style.display = 'block';
+        setStatus('完成，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒。确认数字没问题就点「下载结果」', 'ok');
+        els.dl.disabled = false; els.run.disabled = false;
+      } catch (e) {
+        console.error(e);
+        setStatus('出错：' + (e && e.message ? e.message : e), 'err');
+        els.run.disabled = false;
+      }
+    }, 60);
+  });
+
+  els.dl.addEventListener('click', function () {
+    if (!blobUrl) return;
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var name = '解禁禁售' + (d.getMonth() + 1) + pad(d.getDate()) + '_AI产出.xlsx';
+    var a = document.createElement('a');
+    a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); }, 200);
+  });
+})();
+</script>
+</body>
+</html>

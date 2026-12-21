@@ -1,0 +1,27 @@
+# 依赖与缓存
+node_modules/
+.pnpm-store/
+__pycache__/
+*.pyc
+
+# 浏览器登录态（含 cookie，绝对不要上传）
+edge-profile/
+chrome-profile/
+chrome-cdp/
+
+# 业务数据（母表/导出表/结果表）
+*.xlsx
+*.xls
+~$*
+auto/商品ID批次/
+
+# 示例数据（保留用于演示，不忽略）
+!samples/*.xlsx
+
+# 运行产物与日志
+*.log
+*.png
+auto/历史*
+
+# 构建产物（单文件版，由 build-single.js 生成，不提交）
+web/商品上下架生成器.html
